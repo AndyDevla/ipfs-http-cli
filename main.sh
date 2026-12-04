@@ -15,286 +15,98 @@ RESET=$'\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.conf"
 
-source lib/api.sh
-source lib/config.sh
+source "$SCRIPT_DIR/lib/api.sh"
+source "$SCRIPT_DIR/lib/transfers.sh"
+source "$SCRIPT_DIR/lib/config.sh"
+source "$SCRIPT_DIR/lib/menu.sh"
+source "$SCRIPT_DIR/lib/results.sh"
+source "$SCRIPT_DIR/lib/picker.sh"
+source "$SCRIPT_DIR/lib/confirm.sh"
+source "$SCRIPT_DIR/lib/dual-pane-ui.sh"
+source "$SCRIPT_DIR/lib/explorer-details.sh"
+source "$SCRIPT_DIR/lib/explorer-actions.sh"
+source "$SCRIPT_DIR/lib/connection.sh"
+source "$SCRIPT_DIR/lib/commands.sh"
+GREEN="$UI_SUCCESS"
+CYAN="$UI_ACCENT"
+YELLOW="$UI_WARNING"
+RED="$UI_ERROR"
+RESET="$UI_RESET"
 
 # ──────────────────────────────
 #  UI utilities
 # ──────────────────────────────
-pause() { echo; read -p "Press Enter to continue..."; }
-ask()   { read -p "$1" "$2"; }
+pause() { ui_wait_return; }
+ask()   { read -r -p "$1" "$2"; }
 
-header() {
-  clear
-  echo "${CYAN}"
-  echo "    ╔══════════════════════════════════════════════╗"
-  echo "    ║           🪐  IPFS Node Manager              ║"
-  echo "    ╚══════════════════════════════════════════════╝"
-  echo ""
-  echo "      API: ${GREEN}${IPFS_API_URL}${CYAN}"
-  echo "      User: ${GREEN}${IPFS_USER}${RESET}"
-  echo
+ui_picker_list() {
+  if [[ "$1" == local ]]; then dual_local_list "$2"; else dual_rpc_list "$2"; fi
 }
 
-# ──────────────────────────────
-#  Local file/directory browser
-#  Usage: seleccionar_ruta <mode> [start_dir]
-# ──────────────────────────────
 seleccionar_ruta() {
-  local mode="${1:-file}"
-  local dir="${2:-/home}"
-  RUTA_SELECCIONADA=""
-
-  while true; do
-    clear
-    echo "${CYAN}╔══════════════════════════════════════════════╗"
-    echo "║         📂  Select ${mode}                    ║"
-    echo "╚══════════════════════════════════════════════╝${RESET}"
-    echo "${YELLOW}  Location: ${GREEN}$dir${RESET}"
-    echo
-
-    local items=()
-    items+=("..")
-    while IFS= read -r d; do
-      items+=("📁 $(basename "$d")/")
-    done < <(find "$dir" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort)
-    if [[ "$mode" == "file" ]]; then
-      while IFS= read -r f; do
-        items+=("📄 $(basename "$f")")
-      done < <(find "$dir" -maxdepth 1 -mindepth 1 -type f 2>/dev/null | sort)
-    fi
-
-    for i in "${!items[@]}"; do
-      printf "  %3d) %s\n" "$((i+1))" "${items[$i]}"
-    done
-
-    echo
-    [[ "$mode" == "directory" ]] && echo "  ${GREEN}S) Select this directory: $dir${RESET}"
-    echo "  0) Cancel"
-    echo
-    ask "Option: " sel
-
-    [[ "$sel" == "0" ]] && RUTA_SELECCIONADA="" && return 1
-
-    if [[ "$mode" == "directory" && ("$sel" == "s" || "$sel" == "S") ]]; then
-      RUTA_SELECCIONADA="$dir"; return 0
-    fi
-
-    if ! [[ "$sel" =~ ^[0-9]+$ ]] || (( sel < 1 || sel > ${#items[@]} )); then
-      echo "${RED}Invalid option${RESET}"; sleep 1; continue
-    fi
-
-    local chosen="${items[$((sel-1))]}"
-    [[ "$chosen" == ".." ]] && dir="$(dirname "$dir")" && continue
-
-    if [[ "$chosen" == 📁* ]]; then
-      local name
-      name=$(echo "$chosen" | sed 's/^📁 //' | sed 's|/$||')
-      dir="$dir/$name"; continue
-    fi
-
-    if [[ "$chosen" == 📄* ]]; then
-      local name
-      name=$(echo "$chosen" | sed 's/^📄 //')
-      RUTA_SELECCIONADA="$dir/$name"; return 0
-    fi
-  done
+  local mode=file result
+  RUTA_SELECCIONADA=''
+  [[ "${1:-file}" != directory ]] || mode=dir
+  result=$(UI_PICKER_PARENT_NUMBER=1 ui_picker local "$mode" "${2:-/home}") || return 1
+  RUTA_SELECCIONADA="${result%$'\001'}"
 }
 
-# ──────────────────────────────
-#  MFS browser — choose destination
-#  Usage: seleccionar_mfs <default_name> [start_dir]
-# ──────────────────────────────
 seleccionar_mfs() {
-  local default_name="${1:-}"
-  local dir="${2:-/}"
-  MFS_SELECCIONADO=""
-
-  while true; do
-    clear
-    echo "${CYAN}╔══════════════════════════════════════════════╗"
-    echo "║         🗂️  MFS Destination                  ║"
-    echo "╚══════════════════════════════════════════════╝${RESET}"
-    echo "${YELLOW}  MFS location: ${GREEN}$dir${RESET}"
-    echo
-
-    local items=()
-    items+=("..")
-    local entries
-    entries=$(api "files/ls?arg=$(urlencode "$dir")" | jq -r '.Entries[]?.Name // empty' 2>/dev/null)
-    while IFS= read -r entry; do
-      [ -z "$entry" ] && continue
-      local full="${dir%/}/$entry"
-      full="${full//\/\//\/}"
-      local tipo
-      tipo=$(api "files/stat?arg=$(urlencode "$full")" | jq -r '.Type // "file"' 2>/dev/null)
-      if [ "$tipo" = "directory" ]; then
-        items+=("📁 $entry/")
-      else
-        items+=("📄 $entry")
-      fi
-    done <<< "$entries"
-
-    for i in "${!items[@]}"; do
-      printf "  %3d) %s\n" "$((i+1))" "${items[$i]}"
-    done
-
-    echo
-    echo "  ${GREEN}S) Save here → ${dir%/}/$default_name${RESET}"
-    echo "  ${YELLOW}M) Type path manually${RESET}"
-    echo "  0) Cancel"
-    echo
-    ask "Option: " sel
-
-    [[ "$sel" == "0" ]] && MFS_SELECCIONADO="" && return 1
-
-    if [[ "$sel" == "s" || "$sel" == "S" ]]; then
-      local base="$dir"
-      [[ "$base" != /* ]] && base="/$base"
-      if [ "$base" = "/" ]; then
-        MFS_SELECCIONADO="/$default_name"
-      else
-        MFS_SELECCIONADO="${base%/}/$default_name"
-      fi
-      MFS_SELECCIONADO="${MFS_SELECCIONADO//\/\//\/}"
-      return 0
-    fi
-
-    if [[ "$sel" == "m" || "$sel" == "M" ]]; then
-      ask "Full MFS path: " manual_path
-      MFS_SELECCIONADO="$manual_path"; return 0
-    fi
-
-    if ! [[ "$sel" =~ ^[0-9]+$ ]] || (( sel < 1 || sel > ${#items[@]} )); then
-      echo "${RED}Invalid option${RESET}"; sleep 1; continue
-    fi
-
-    local chosen="${items[$((sel-1))]}"
-
-    if [[ "$chosen" == ".." ]]; then
-      [ "$dir" != "/" ] && dir="$(dirname "${dir%/}")"
-      [ -z "$dir" ] && dir="/"
-      continue
-    fi
-
-    if [[ "$chosen" == 📁* ]]; then
-      local name
-      name=$(echo "$chosen" | sed 's/^📁 //' | sed 's|/$||')
-      dir="${dir%/}/$name"
-      dir="${dir//\/\//\/}"
-      continue
-    fi
-  done
+  local result
+  MFS_SELECCIONADO=''
+  result=$(UI_PICKER_PARENT_NUMBER=1 ui_picker mfs destination "${2:-/}" "${1:-}") || return 1
+  MFS_SELECCIONADO="${result%$'\001'}"
 }
 
-# ──────────────────────────────
-#  MFS browser — choose source
-#  Usage: seleccionar_mfs_origen [start_dir]
-# ──────────────────────────────
 seleccionar_mfs_origen() {
-  local dir="${1:-/}"
-  MFS_ORIGEN=""
-
-  while true; do
-    clear
-    echo "${CYAN}╔══════════════════════════════════════════════╗"
-    echo "║         🗂️  Select MFS Source                ║"
-    echo "╚══════════════════════════════════════════════╝${RESET}"
-    echo "${YELLOW}  MFS location: ${GREEN}$dir${RESET}"
-    echo
-
-    local items=()
-    items+=("..")
-    local entries
-    entries=$(api "files/ls?arg=$(urlencode "$dir")" | jq -r '.Entries[]?.Name // empty' 2>/dev/null)
-    while IFS= read -r entry; do
-      [ -z "$entry" ] && continue
-      local full="${dir%/}/$entry"
-      full="${full//\/\//\/}"
-      local tipo
-      tipo=$(api "files/stat?arg=$(urlencode "$full")" | jq -r '.Type // "file"' 2>/dev/null)
-      if [ "$tipo" = "directory" ]; then
-        items+=("📁 $entry/")
-      else
-        items+=("📄 $entry")
-      fi
-    done <<< "$entries"
-
-    for i in "${!items[@]}"; do
-      printf "  %3d) %s\n" "$((i+1))" "${items[$i]}"
-    done
-
-    echo
-    echo "  ${GREEN}S) Select this directory: $dir${RESET}"
-    echo "  0) Cancel"
-    echo
-    ask "Option: " sel
-
-    [[ "$sel" == "0" ]] && MFS_ORIGEN="" && return 1
-
-    if [[ "$sel" == "s" || "$sel" == "S" ]]; then
-      MFS_ORIGEN="$dir"; return 0
-    fi
-
-    if ! [[ "$sel" =~ ^[0-9]+$ ]] || (( sel < 1 || sel > ${#items[@]} )); then
-      echo "${RED}Invalid option${RESET}"; sleep 1; continue
-    fi
-
-    local chosen="${items[$((sel-1))]}"
-
-    if [[ "$chosen" == ".." ]]; then
-      [ "$dir" != "/" ] && dir="$(dirname "${dir%/}")"
-      [ -z "$dir" ] && dir="/"
-      continue
-    fi
-
-    if [[ "$chosen" == 📁* ]]; then
-      local name
-      name=$(echo "$chosen" | sed 's/^📁 //' | sed 's|/$||')
-      dir="${dir%/}/$name"
-      dir="${dir//\/\//\/}"
-      continue
-    fi
-
-    if [[ "$chosen" == 📄* ]]; then
-      local name
-      name=$(echo "$chosen" | sed 's/^📄 //')
-      MFS_ORIGEN="${dir%/}/$name"
-      MFS_ORIGEN="${MFS_ORIGEN//\/\//\/}"
-      return 0
-    fi
-  done
+  local result
+  MFS_ORIGEN=''
+  result=$(UI_PICKER_PARENT_NUMBER=1 ui_picker mfs any "${1:-/}") || return 1
+  MFS_ORIGEN="${result%$'\001'}"
 }
 
 # ══════════════════════════════════════════════
 #  MENUS
 # ══════════════════════════════════════════════
-source menus/menu_node.sh
-source menus/menu_files.sh
-source menus/menu_mfs.sh
-source menus/menu_pins.sh
-source menus/menu_network.sh
-source menus/menu_repo.sh
-source menus/menu_ipns.sh
-source menus/menu_custom.sh
-load_config
+source "$SCRIPT_DIR/menus/menu_node.sh"
+source "$SCRIPT_DIR/menus/menu_files.sh"
+source "$SCRIPT_DIR/menus/menu_mfs.sh"
+source "$SCRIPT_DIR/menus/menu_pins.sh"
+source "$SCRIPT_DIR/menus/menu_network.sh"
+source "$SCRIPT_DIR/menus/menu_repo.sh"
+source "$SCRIPT_DIR/menus/menu_ipns.sh"
+source "$SCRIPT_DIR/menus/menu_custom.sh"
+profile=default
+if [[ "${1:-}" == --profile ]]; then
+  [[ $# -ge 2 ]] || { cli_usage >&2; exit 2; }
+  profile="$2"
+  profile_file "$profile" >/dev/null || {
+    printf '[ERROR] Invalid profile name.\n' >&2
+    exit 2
+  }
+  shift 2
+fi
+if (( $# )); then
+  cli_run "$profile" "$@"
+  exit $?
+fi
+if ! command -v jq >/dev/null || ! command -v curl >/dev/null; then
+  printf '[ERROR] IPFS HTTP CLI requires curl and jq.\n' >&2
+  exit 1
+fi
+load_config "$profile" true || exit 1
+CONNECTION_STATUS='Unverified'
+if [[ -t 0 && -t 1 ]]; then check_connection || :; fi
 # ══════════════════════════════════════════════
 #  MAIN MENU
 # ══════════════════════════════════════════════
 while true; do
-  header
-  echo "          1. Node info"
-  echo "          2. Files (add / get / cat)"
-  echo "          3. MFS (files ls / cp / rm...)"
-  echo "          4. Pins"
-  echo "          5. Network / Swarm"
-  echo "          6. Repository & GC"
-  echo "          7. IPNS & keys"
-  echo "          8. Custom command"
-  echo
-  echo "          0 -> Exit"
-  echo
-  ask "                       Option: " opt
+  if ! ui_menu_select 'IPFS HTTP CLI' 9 "$ACTIVE_PROFILE | $CONNECTION_STATUS | $IPFS_API_URL" \
+    9 'Local -> MFS Explorer' \
+    1 'Node information' 2 'Files / CID tools' 3 'MFS tools' \
+    4 'Pins' 5 'Network / Swarm' 6 'Repository and GC' 7 'IPNS and keys' \
+    8 'Custom command' p 'Connection profiles' 0 'Exit'; then exit 0; fi
+  opt="$MENU_SELECTED"
   case $opt in
     1) menu_node ;;
     2) menu_files ;;
@@ -304,6 +116,8 @@ while true; do
     6) menu_repo ;;
     7) menu_ipns ;;
     8) menu_custom ;;
+    9) navegar_dos_pane ;;
+    p) menu_connections ;;
     0) echo ""; exit 0 ;;
     *) echo "${RED}Invalid option${RESET}"; sleep 1 ;;
   esac

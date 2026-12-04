@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="IPFS HTTP CLI is a terminal client for browsing files and managing a Kubo node over HTTP RPC.">
+<meta name="color-scheme" content="dark">
+<title>IPFS HTTP CLI · Your node from the terminal</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1718;
+    --panel: #142122;
+    --line: #314545;
+    --ink: #eff9f5;
+    --muted: #a8bcba;
+    --mint: #a6f4c5;
+    --dark: #0f3528;
+    --mono: ui-monospace, "Cascadia Code", "Liberation Mono", monospace;
+    --sans: "Aptos", "Segoe UI", system-ui, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.6 var(--sans); }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2 { line-height: 1.04; letter-spacing: -.055em; }
+  h2 { font-size: clamp(2rem, 4.5vw, 3.15rem); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+  button { color: inherit; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  code, kbd { font-family: var(--mono); }
+  code { overflow-wrap: anywhere; }
+  kbd { border: 1px solid var(--line); padding: .05rem .38rem; border-radius: .3rem; background: var(--bg); }
+  .wrap { width: min(1160px, calc(100% - 3rem)); margin-inline: auto; }
+  .top { border-bottom: 1px solid var(--line); }
+  .top .wrap, .bottom .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1rem; }
+  .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; font: bold .92rem var(--mono); }
+  .brand-mark { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border-radius: .55rem; background: var(--mint); color: var(--dark); font-size: 1rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; }
+  nav a { text-decoration: none; color: var(--muted); font-size: .88rem; }
+  nav a:hover, .bottom a:hover { color: var(--mint); }
+  .hero { padding-block: clamp(3.5rem, 8vw, 7.3rem); background: radial-gradient(ellipse at 80% 8%, #1b3932, transparent 45%); }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: clamp(1.75rem, 4vw, 3.8rem); align-items: center; }
+  .eyebrow { margin-bottom: .8rem; color: var(--mint); font: 700 .73rem/1.4 var(--mono); letter-spacing: .105em; text-transform: uppercase; }
+  h1 { max-width: 11ch; font-size: clamp(3.1rem, 6.8vw, 6rem); }
+  h1 span { color: var(--mint); }
+  .intro { max-width: 42ch; margin-top: 1.45rem; color: var(--muted); font-size: clamp(1.02rem, 2vw, 1.18rem); }
+  .actions { margin-top: 1.65rem; display: flex; flex-wrap: wrap; gap: .8rem; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; border: 1px solid var(--line); border-radius: .5rem; padding: .68rem 1rem; color: var(--ink); background: var(--panel); font-size: .86rem; font-weight: 700; text-decoration: none; }
+  .btn:hover:not(:disabled) { border-color: var(--mint); }
+  .primary { background: var(--mint); border-color: var(--mint); color: var(--dark); }
+  .primary:hover:not(:disabled) { background: #c1ffda; }
+  .terminal { min-width: 0; margin: 0; background: #101b1c; border: 1px solid #4b6b61; border-radius: 1rem; overflow: hidden; box-shadow: 0 22px 60px #0005; }
+  .term-head { display: flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .85rem 1rem; border-bottom: 1px solid var(--line); background: #1c2d2c; font: .78rem var(--mono); }
+  .term-head strong { display: flex; gap: .65rem; align-items: center; }
+  .term-head strong::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--mint); }
+  .term-head span { color: var(--muted); font-size: .69rem; }
+  .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pane { min-width: 0; padding: .8rem; }
+  .pane + .pane { border-left: 1px solid var(--line); }
+  .pane-head { margin-bottom: .55rem; padding-bottom: .55rem; border-bottom: 1px solid var(--line); font: bold .75rem var(--mono); }
+  .pane-head span { display: block; margin-top: .38rem; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+  .file-list { display: grid; gap: .2rem; min-height: 8.1rem; align-content: start; }
+  .file { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; padding: .48rem .45rem; border-radius: .3rem; border: 1px solid transparent; background: transparent; text-align: left; font: .75rem/1.4 var(--mono); }
+  button.file:hover { background: var(--panel); border-color: var(--line); }
+  .file[aria-pressed="true"] { color: var(--mint); border-color: #497560; background: #1e3a31; }
+  .file-kind { min-width: 3ch; font-size: .64rem; color: var(--muted); }
+  .file span:last-child { overflow-wrap: anywhere; }
+  .controls { padding: .8rem; border-top: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+  .controls .btn { padding: .35rem .65rem; font: .75rem var(--mono); }
+  .demo-status { min-height: 3.1rem; padding: .6rem .85rem; color: var(--mint); border-top: 1px solid var(--line); font: .73rem/1.4 var(--mono); }
+  .section { padding-block: clamp(2.75rem, 6vw, 5.2rem); border-top: 1px solid var(--line); }
+  .section-head { margin-bottom: 1.8rem; }
+  .section-head p:last-child:not(.eyebrow) { margin-top: .8rem; color: var(--muted); max-width: 62ch; }
+  .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; gap: 1px; background: var(--line); }
+  .feature { background: var(--panel); padding: clamp(1rem, 3vw, 1.65rem); }
+  .feature h3 { font-size: 1.04rem; margin-bottom: .4rem; }
+  .feature p { color: var(--muted); font-size: .92rem; }
+  .feature .tag { display: inline-block; color: var(--mint); margin-bottom: .85rem; font: .7rem var(--mono); }
+  .split { display: grid; grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr); gap: clamp(1.5rem, 6vw, 5rem); }
+  .section-copy { margin-top: 1rem; color: var(--muted); max-width: 44ch; }
+  .key-list { margin: 0; border-top: 1px solid var(--line); }
+  .key-list > div { display: grid; grid-template-columns: minmax(8rem, .75fr) minmax(0, 1.25fr); gap: .75rem; align-items: baseline; padding: .65rem 0; border-bottom: 1px solid var(--line); }
+  dt, dd { margin: 0; }
+  dt { font-size: .82rem; }
+  dd { color: var(--muted); font-size: .9rem; }
+  .setup { background: #142220; }
+  .setup .section-copy { margin-bottom: .9rem; }
+  .setup-list { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+  .setup-list li + li { margin-top: .5rem; }
+  .code-block { min-width: 0; border: 1px solid var(--line); border-radius: .7rem; overflow: hidden; background: #0d1717; }
+  .code-block + .code-block { margin-top: .8rem; }
+  .code-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem .85rem; border-bottom: 1px solid var(--line); font: .76rem var(--mono); color: var(--mint); }
+  .code-head .btn { padding: .22rem .5rem; }
+  pre { margin: 0; padding: .9rem; overflow-x: auto; font: .8rem/1.65 var(--mono); }
+  pre code { overflow-wrap: normal; }
+  .bottom { border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+  .bottom a { text-underline-offset: .22em; }
+  @media (max-width: 880px) {
+    .hero .wrap, .split { grid-template-columns: minmax(0, 1fr); }
+    h1 { max-width: 14ch; }
+    .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 480px) {
+    .wrap { width: calc(100% - 1.5rem); }
+    .top .wrap, .bottom .wrap { align-items: flex-start; flex-direction: column; }
+    h1 { font-size: clamp(2.8rem, 12vw, 4rem); }
+    .features { grid-template-columns: minmax(0, 1fr); }
+    .pane { padding: .5rem; }
+    .file { font-size: .68rem; }
+    .key-list > div { grid-template-columns: minmax(6.5rem, .8fr) minmax(0, 1.2fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body id="inicio">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio"><span class="brand-mark" aria-hidden="true">&gt;_</span> IPFS HTTP CLI</a>
+    <nav aria-label="Main navigation">
+      <a href="#funciones">Features</a>
+      <a href="#atajos">Shortcuts</a>
+      <a href="#empezar">Getting started</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="hero" aria-labelledby="titulo">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Terminal client · Kubo RPC</p>
+        <h1 id="titulo">Your IPFS node, <span>from the terminal.</span></h1>
+        <p class="intro">Browse local files and your node’s Mutable File System (MFS) side by side. Transfer content and manage Kubo over HTTP RPC with a Bash client.</p>
+        <div class="actions">
+          <a class="btn primary" href="#empezar">Get started <span aria-hidden="true">↓</span></a>
+          <a class="btn" href="https://github.com/AndyDevla/ipfs-http-cli">Repository ↗</a>
+        </div>
+      </div>
+      <figure class="terminal" aria-labelledby="demo-title">
+        <figcaption class="term-head"><strong id="demo-title">Local / MFS Explorer</strong><span>Interactive demo</span></figcaption>
+        <div class="panes">
+          <section class="pane" aria-labelledby="local-title">
+            <h2 class="pane-head" id="local-title">Local <span>~/projects</span></h2>
+            <div class="file-list" id="local-list"></div>
+          </section>
+          <section class="pane" aria-labelledby="mfs-title">
+            <h2 class="pane-head" id="mfs-title">MFS <span>/</span></h2>
+            <div class="file-list" id="mfs-list"></div>
+          </section>
+        </div>
+        <div class="controls">
+          <button class="btn primary" type="button" id="copy-demo" disabled>Copy to MFS →</button>
+          <button class="btn" type="button" id="reset-demo">Reset</button>
+        </div>
+        <p class="demo-status" id="demo-status" role="status">Select local files or folders and copy them to the simulated MFS panel.</p>
+        <noscript><p class="demo-status">Enable JavaScript to try the demo. Features and setup instructions are available below.</p></noscript>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="funciones" aria-labelledby="funciones-titulo">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Features</p>
+        <h2 id="funciones-titulo">Files, content, and node management</h2>
+        <p>The main menu opens with the explorer selected. Other menus provide tools for working with CIDs and administering the node.</p>
+      </div>
+      <div class="features">
+        <article class="feature"><p class="tag">LOCAL / MFS</p><h3>Dual-pane explorer</h3><p>Browse, sort, and filter files side by side. Create folders, rename entries, inspect CID and pin details, or preview text in the terminal.</p></article>
+        <article class="feature"><p class="tag">TRANSFERS</p><h3>Copy, move, and batch actions</h3><p>Mark multiple items, follow progress, and review partial results. The explorer rejects existing destinations.</p></article>
+        <article class="feature"><p class="tag">CID / CAR</p><h3>Content tools</h3><p>Add content to IPFS, download or read it by CID, inspect links and DAG stats, and import or export CAR files.</p></article>
+        <article class="feature"><p class="tag">PINS / IPNS</p><h3>Pinning and publishing</h3><p>Add and search named pins, verify pins, and publish MFS paths to IPNS. Resolve names and manage node keys in their own menu.</p></article>
+        <article class="feature"><p class="tag">NODE / SWARM</p><h3>Diagnostics and networking</h3><p>Check node version, identity, and bandwidth. Inspect peers, look them up by ID, or find providers for a CID.</p></article>
+        <article class="feature"><p class="tag">REPO / RPC</p><h3>Maintenance and commands</h3><p>Inspect and verify the repository, run garbage collection, or call an RPC endpoint from the Custom command menu.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="atajos" aria-labelledby="atajos-titulo">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Explorer</p>
+        <h2 id="atajos-titulo">Terminal shortcuts</h2>
+        <p class="section-copy">Press <kbd>Enter</kbd> or <kbd>9</kbd> in the main menu to open the explorer. Set <code>MENU_MODE=numeric</code> to select options with text input.</p>
+      </div>
+      <dl class="key-list">
+        <div><dt><kbd>Tab</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>↵</kbd></dt><dd>Switch panes, select items, and open folders.</dd></div>
+        <div><dt><kbd>B</kbd> <kbd>E</kbd></dt><dd>Create a folder or rename the selected item.</dd></div>
+        <div><dt><kbd>I</kbd> <kbd>P</kbd> <kbd>Y</kbd></dt><dd>Show details, preview text, or copy an MFS CID.</dd></div>
+        <div><dt><kbd>Space</kbd> <kbd>A</kbd> <kbd>V</kbd> <kbd>U</kbd></dt><dd>Mark one item, mark visible items, invert marks, or clear them.</dd></div>
+        <div><dt><kbd>C</kbd> <kbd>M</kbd> <kbd>D</kbd></dt><dd>Copy, move, or delete. Moving and deleting require confirmation.</dd></div>
+        <div><dt><kbd>F</kbd> <kbd>N</kbd> <kbd>T</kbd> <kbd>Z</kbd></dt><dd>Filter by name or sort by name, type, or size.</dd></div>
+        <div><dt><kbd>R</kbd> <kbd>Q</kbd> <kbd>Esc</kbd></dt><dd>Refresh, go back, or stop a batch after the current item.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section setup" id="empezar" aria-labelledby="empezar-titulo">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Setup</p>
+        <h2 id="empezar-titulo">Connect your client</h2>
+        <p class="section-copy">Connect to a running Kubo node. For remote access, use HTTPS with Basic authentication and restrict who can reach the RPC endpoint.</p>
+        <ol class="setup-list">
+          <li>Install Bash, <code>curl</code>, and <code>jq</code>. Explorer downloads also require Python 3.</li>
+          <li>Run <code>bash main.sh</code> from the project directory. If you need the source, use the Git commands in the example.</li>
+          <li>Enter your connection details when prompted, or configure <code>config.conf</code> next to <code>main.sh</code>.</li>
+        </ol>
+        <p class="section-copy">The client works without the <code>ipfs</code> binary installed on your computer.</p>
+        <p class="section-copy">Press <kbd>P</kbd> in the main menu to manage node profiles. Run <code>bash main.sh --help</code> for commands that return JSON.</p>
+      </div>
+      <div>
+        <div class="code-block">
+          <div class="code-head"><span>Terminal</span><button class="btn copy-code" data-code="install" type="button">Copy</button></div>
+          <pre><code id="install">git clone https://github.com/AndyDevla/ipfs-http-cli.git
+cd ipfs-http-cli
+bash main.sh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-head"><span>config.conf · example</span><button class="btn copy-code" data-code="config" type="button">Copy</button></div>
+          <pre><code id="config">IPFS_API_URL="https://node.example.org"
+IPFS_USER="username"
+IPFS_PASS="your-password"</code></pre>
+        </div>
+        <p id="copy-status" role="status" class="section-copy"></p>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="roadmap" aria-labelledby="roadmap-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Proposed roadmap</p>
+        <h2 id="roadmap-title">From current build to stable release</h2>
+        <p>The current build includes checked RPC, private profile files, named pins, and explorer details. These are the remaining release priorities.</p>
+      </div>
+      <div class="features">
+        <article class="feature"><p class="tag">01 · RELIABILITY</p><h3>Verify failure paths</h3><p>Exercise interrupted transfers, MFS conflicts, and partial results against the supported Kubo versions.</p></article>
+        <article class="feature"><p class="tag">02 · COMPATIBILITY</p><h3>Document supported environments</h3><p>Check terminal layouts, numeric mode, dependencies, and profile migration when upgrading from an older installation.</p></article>
+        <article class="feature"><p class="tag">03 · DISTRIBUTION</p><h3>Package the release</h3><p>Publish a versioned release with installation, upgrade, and connection troubleshooting instructions.</p></article>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="bottom">
+  <div class="wrap">
+    <span>IPFS HTTP CLI · GPL v3.0</span>
+    <nav aria-label="References">
+      <a href="https://github.com/AndyDevla/ipfs-http-cli">GitHub</a>
+      <a href="https://docs.ipfs.tech/reference/kubo/rpc/">Kubo RPC documentation</a>
+    </nav>
+  </div>
+</footer>
+<script>
+  const localFiles = [
+    { name: 'documents', type: 'DIR' },
+    { name: 'notes.md', type: 'TXT' },
+    { name: 'demo.car', type: 'CAR' }
+  ];
+  const initialMfs = [{ name: 'published', type: 'DIR' }];
+  const selected = new Set();
+  let mfsFiles = [...initialMfs];
+  const localList = document.querySelector('#local-list');
+  const mfsList = document.querySelector('#mfs-list');
+  const copyButton = document.querySelector('#copy-demo');
+  const demoStatus = document.querySelector('#demo-status');
+  const instructions = 'Select local files or folders and copy them to the simulated MFS panel.';
+
+  function makeRow(file, interactive) {
+    const row = document.createElement(interactive ? 'button' : 'div');
+    row.className = 'file';
+    const kind = document.createElement('span');
+    kind.className = 'file-kind';
+    kind.textContent = file.type;
+    const label = document.createElement('span');
+    label.textContent = file.name;
+    row.append(kind, label);
+    return row;
+  }
+
+  function updateSelection() {
+    for (const row of localList.children) {
+      row.setAttribute('aria-pressed', String(selected.has(row.dataset.name)));
+    }
+    copyButton.disabled = selected.size === 0;
+  }
+
+  function showMfs() {
+    mfsList.replaceChildren(...mfsFiles.map(file => makeRow(file, false)));
+  }
+
+  for (const file of localFiles) {
+    const row = makeRow(file, true);
+    row.type = 'button';
+    row.dataset.name = file.name;
+    row.addEventListener('click', () => {
+      if (selected.has(file.name)) selected.delete(file.name);
+      else selected.add(file.name);
+      updateSelection();
+      demoStatus.textContent = selected.size ? 'Selected in Local: ' + selected.size : instructions;
+    });
+    localList.append(row);
+  }
+
+  updateSelection();
+  showMfs();
+
+  copyButton.addEventListener('click', () => {
+    let copied = 0;
+    let conflicts = 0;
+    for (const file of localFiles.filter(entry => selected.has(entry.name))) {
+      if (mfsFiles.some(entry => entry.name === file.name)) {
+        conflicts += 1;
+        continue;
+      }
+      mfsFiles.push(file);
+      selected.delete(file.name);
+      copied += 1;
+    }
+    showMfs();
+    updateSelection();
+    demoStatus.textContent = copied + ' of ' + (copied + conflicts) + ' items copied to MFS.'
+      + (conflicts ? ' Skipped due to name conflicts: ' + conflicts + '.' : '');
+    if (copyButton.disabled) localList.querySelector('button').focus();
+  });
+
+  document.querySelector('#reset-demo').addEventListener('click', () => {
+    selected.clear();
+    mfsFiles = [...initialMfs];
+    updateSelection();
+    showMfs();
+    demoStatus.textContent = instructions;
+  });
+
+  const copyStatus = document.querySelector('#copy-status');
+  for (const button of document.querySelectorAll('.copy-code')) {
+    button.addEventListener('click', async () => {
+      const source = document.getElementById(button.dataset.code);
+      try {
+        await navigator.clipboard.writeText(source.textContent);
+        copyStatus.textContent = 'Copied to the clipboard.';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copyStatus.textContent = 'Text selected. Press Ctrl+C or ⌘+C to copy.';
+      }
+    });
+  }
+</script>
+</body>
+</html>

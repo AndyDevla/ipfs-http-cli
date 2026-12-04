@@ -1,24 +1,18 @@
 # ══════════════════════════════════════════════
 #  5. NETWORK
 # ══════════════════════════════════════════════
+network_provider_output() { apij "$1"; }
+
 menu_network() {
   while true; do
-    header
-    echo "${YELLOW}[ NETWORK / SWARM ]${RESET}"
-    echo "  1) Connected peers (swarm peers)"
-    echo "  2) Node addresses (swarm addrs local)"
-    echo "  3) Connect to peer"
-    echo "  4) Disconnect peer"
-    echo "  5) Find peer in DHT (routing findpeer)"
-    echo "  6) Find CID providers (routing findprovs)"
-    echo "  7) Ping a peer"
-    echo "  8) List bootstrap peers"
-    echo "  0) Back"
-    echo
-    ask "Option: " opt
+    if ! ui_menu_select 'Network / Swarm' 1 "$IPFS_API_URL" \
+      1 'Connected peers' 2 'Node addresses' 3 'Connect to peer' '!4' 'Disconnect peer' \
+      5 'Find peer in DHT' 6 'Find CID providers' 7 'Ping peer' 8 'List bootstrap peers' \
+      0 'Back'; then return; fi
+    opt="$MENU_SELECTED"
     case $opt in
-      1) apij "swarm/peers"; pause ;;
-      2) apij "swarm/addrs/local"; pause ;;
+      1) ui_show_result 'Connected Peers' apij "swarm/peers" ;;
+      2) ui_show_result 'Node Addresses' apij "swarm/addrs/local" ;;
       3)
         ask "Peer multiaddr: " peer
         apij "swarm/connect?arg=$(urlencode "$peer")"
@@ -29,19 +23,16 @@ menu_network() {
         pause ;;
       5)
         ask "PeerID: " peer
-        apij "routing/findpeer?arg=$(urlencode "$peer")"
-        pause ;;
+        ui_show_result 'Find Peer' apij "routing/findpeer?arg=$(urlencode "$peer")" ;;
       6)
         ask "CID: " cid
-        api "routing/findprovs?arg=$(urlencode "$cid")" | jq .
-        pause ;;
+        ui_show_result 'CID Providers' network_provider_output "routing/findprovs?arg=$(urlencode "$cid")" ;;
       7)
         ask "PeerID: " peer
-        api "ping?arg=$(urlencode "$peer")&count=5" | jq .
+        api_json "ping?arg=$(urlencode "$peer")&count=5" | jq .
         pause ;;
       8)
-        apij "bootstrap/list"
-        pause ;;
+        ui_show_result 'Bootstrap Peers' apij "bootstrap/list" ;;
       0) break ;;
       *) echo "${RED}Invalid option${RESET}"; sleep 1 ;;
     esac

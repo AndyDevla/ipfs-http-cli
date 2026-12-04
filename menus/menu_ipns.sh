@@ -2,56 +2,43 @@
 # ══════════════════════════════════════════════
 menu_ipns() {
   while true; do
-    header
-    echo "${YELLOW}[ IPNS / KEYS ]${RESET}"
-    echo "  1) Publish MFS path to IPNS"
-    echo "  2) Resolve IPNS name"
-    echo "  3) Refresh key list"
-    echo "  4) Generate new key"
-    echo "  5) Delete key"
-    echo "  0) Back"
-    echo
-    echo "${CYAN}  Available keys:${RESET}"
-    api "key/ls" | jq -r '.Keys[] | "    \(.Id)  \(.Name)"' 2>/dev/null
-    echo
-    ask "Option: " opt
+    if ! ui_menu_select 'IPNS / Keys' 0 "$IPFS_API_URL" \
+      1 'Publish MFS path to IPNS' 2 'Resolve IPNS name' 3 'List keys' \
+      4 'Generate new key' '!5' 'Delete key' 0 'Back'; then return; fi
+    opt="$MENU_SELECTED"
     case $opt in
       1)
         echo "${CYAN}  Select file or directory from MFS to publish:${RESET}"
         seleccionar_mfs_origen
-        [ -z "$MFS_ORIGEN" ] && pause && continue
+        [[ -n "$MFS_ORIGEN" ]] || continue
         local cid_pub
-        cid_pub=$(api "files/stat?arg=$(urlencode "$MFS_ORIGEN")" \
+        cid_pub=$(api_json "files/stat?arg=$(urlencode "$MFS_ORIGEN")" \
           | jq -r '.Hash // empty' 2>/dev/null)
         if [ -z "$cid_pub" ]; then
           echo "${RED}❌ Could not get CID for $MFS_ORIGEN${RESET}"
           pause; continue
         fi
-        clear; header
-        echo "${CYAN}  MFS path: $MFS_ORIGEN${RESET}"
-        echo "${CYAN}  CID:      $cid_pub${RESET}"
-        echo
-        echo "${YELLOW}  Available keys:${RESET}"
-        api "key/ls" | jq -r '.Keys[] | "    \(.Id)  \(.Name)"' 2>/dev/null
-        echo
-        ask "Key name (Enter = self): " key_name
+        local key_name
+        ui_form_header 'Publish to IPNS' "MFS path: $(printf '%q' "$MFS_ORIGEN")" "CID: $cid_pub" \
+          'Available keys | Enter uses self | Esc cancels'
+        api_json "key/ls" | jq -r '.Keys[] | "    \(.Id)  \(.Name)"' 2>/dev/null
+        ui_read_field 'Key name (Enter = self): ' key_name || continue
         key_name="${key_name:-self}"
-        apij "name/publish?arg=$(urlencode "/ipfs/$cid_pub")&key=$(urlencode "$key_name")"
-        pause ;;
+        ui_show_result 'IPNS Publication' apij "name/publish?arg=$(urlencode "/ipfs/$cid_pub")&key=$(urlencode "$key_name")"
+        ;;
       2)
-        ask "IPNS name or PeerID: " name
-        apij "name/resolve?arg=$(urlencode "$name")"
-        pause ;;
+        ui_read_field "IPNS name or PeerID: " name || continue
+        ui_show_result 'IPNS Resolution' apij "name/resolve?arg=$(urlencode "$name")" ;;
       3)
-        echo "${GREEN}List refreshed.${RESET}"; sleep 1 ;;
+        ui_show_result 'Keys' apij "key/ls" ;;
       4)
-        ask "New key name: " name
-        apij "key/gen?arg=$(urlencode "$name")"
-        pause ;;
+        ui_read_field "New key name: " name || continue
+        ui_show_result 'Generate Key' apij "key/gen?arg=$(urlencode "$name")" ;;
       5)
-        ask "Key name to delete: " name
-        apij "key/rm?arg=$(urlencode "$name")"
-        pause ;;
+        ui_read_field "Key name to delete: " name || continue
+        [[ -n "$name" ]] || continue
+        ui_confirm_inline "Delete IPNS key $(printf '%q' "$name")?" || continue
+        ui_show_result 'Delete Key' apij "key/rm?arg=$(urlencode "$name")" ;;
       0) break ;;
       *) echo "${RED}Invalid option${RESET}"; sleep 1 ;;
     esac

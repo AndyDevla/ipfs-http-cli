@@ -3,30 +3,21 @@
 # ══════════════════════════════════════════════
 menu_node() {
   while true; do
-    header
-    echo "${YELLOW}[ NODE INFO ]${RESET}"
-    echo "  1) Node identity (id)"
-    echo "  2) IPFS version"
-    echo "  3) Repository stats"
-    echo "  4) Bandwidth live (stats bw — 1s)"
-    echo "  5) Bitswap stats"
-    echo "  6) System info (diag sys)"
-    echo "  7) Active commands (diag cmds)"
-    echo "  0) Back"
-    echo
-    ask "Option: " opt
+    if ! ui_menu_select 'Node Information' 1 "$IPFS_API_URL" \
+      1 'Node identity (id)' 2 'IPFS version' 3 'Repository stats' \
+      4 'Bandwidth live (1s)' 5 'Bitswap stats' 6 'System information' \
+      7 'Active commands' 0 'Back'; then return; fi
+    opt="$MENU_SELECTED"
     case $opt in
-      1) apij "id"; pause ;;
-      2) apij "version"; pause ;;
-      3) apij "repo/stat?human=true"; pause ;;
-      4)
+      1) ui_show_result 'Node Identity' apij "id" ;;
+      2) ui_show_result 'IPFS Version' apij "version" ;;
+      3) ui_show_result 'Repository Statistics' apij "repo/stat?human=true" ;;
+      4) (
+        ui_form_header 'Bandwidth Monitor' 'Connected node | Ctrl+C stops polling'
         local _running=1
         trap '_running=0' INT
         while [ "$_running" -eq 1 ]; do
-          clear
-          echo "${YELLOW}  📡 Bandwidth — Ctrl+C to stop${RESET}"
-          echo
-          api "stats/bw" | jq '{
+          api_json "stats/bw" | jq '{
             "Total In  (bytes)": .TotalIn,
             "Total Out (bytes)": .TotalOut,
             "Rate In   (b/s)":   .RateIn,
@@ -36,10 +27,11 @@ menu_node() {
         done
         trap - INT
         echo "${YELLOW}Stopped.${RESET}"
-        pause ;;
-      5) apij "stats/bitswap?verbose=true&human=true"; pause ;;
-      6) apij "diag/sys"; pause ;;
-      7) apij "diag/cmds"; pause ;;
+        pause
+      ) ;;
+      5) ui_show_result 'Bitswap Statistics' apij "stats/bitswap?verbose=true&human=true" ;;
+      6) ui_show_result 'System Information' apij "diag/sys" ;;
+      7) ui_show_result 'Active Commands' apij "diag/cmds" ;;
       0) break ;;
       *) echo "${RED}Invalid option${RESET}"; sleep 1 ;;
     esac

@@ -3,40 +3,28 @@
 # ══════════════════════════════════════════════
 menu_mfs() {
   while true; do
-    header
-    echo "${YELLOW}[ MFS — Mutable File System ]${RESET}"
-    echo "  1) Browse MFS (interactive)"
-    echo "  2) Create directory (files mkdir)"
-    echo "  3) Copy CID to MFS (files cp)"
-    echo "  4) Move file/directory (files mv)"
-    echo "  5) Delete file/directory (files rm)"
-    echo "  6) File/directory info (files stat)"
-    echo "  7) Read file content (files read)"
-    echo "  8) Flush MFS (files flush)"
-    echo "  0) Back"
-    echo
-    ask "Option: " opt
+    if ! ui_menu_select 'MFS - Mutable File System' 1 "$IPFS_API_URL" \
+      1 'Open Local / MFS Explorer' 2 'Create directory' 3 'Copy CID to MFS' \
+      4 'Move file/directory' '!5' 'Delete file/directory' \
+      6 'File/directory information' 7 'Read file content' 8 'Flush MFS' \
+      0 'Back'; then return; fi
+    opt="$MENU_SELECTED"
     case $opt in
       1)
-        seleccionar_mfs_origen
-        pause ;;
+        navegar_dos_pane ;;
 
       2)
         ask "Path to create: " path
-        local resp
-        resp=$(api "files/mkdir?arg=$(urlencode "$path")&parents=true")
-        check_err "$resp" && echo "${GREEN}✅ Directory created: $path${RESET}"
+        rpc_mutate "files/mkdir?arg=$(urlencode "$path")&parents=true" && echo "${GREEN}✅ Directory created: $path${RESET}"
         pause ;;
 
       3)
         # Prefix selection
         echo
-        echo "  CID prefix:"
-        echo "  1) /ipfs/"
-        echo "  2) /ipns/"
-        echo "  3) Type full path manually"
-        echo
-        ask "Option: " prefix_opt
+        if ! ui_menu_select 'CID Prefix' 0 '' 1 '/ipfs/' 2 '/ipns/' \
+          3 'Enter full path manually' 0 'Cancel'; then continue; fi
+        prefix_opt="$MENU_SELECTED"
+        [[ "$prefix_opt" != 0 ]] || continue
         local cid
         case $prefix_opt in
           1) ask "CID hash: " _hash; cid="/ipfs/$_hash" ;;
@@ -44,14 +32,15 @@ menu_mfs() {
           *) ask "Full path: " cid ;;
         esac
         echo
-        echo "  1) File  2) Directory"
-        ask "Type: " cp_type
+        if ! ui_menu_select 'Content Type' 0 '' 1 'File' 2 'Directory' 0 'Cancel'; then continue; fi
+        cp_type="$MENU_SELECTED"
+        [[ "$cp_type" != 0 ]] || continue
         echo "${CYAN}  Navigate to destination directory in MFS:${RESET}"
         seleccionar_mfs_origen
         [ -z "$MFS_ORIGEN" ] && pause && continue
         local dir_dest="$MFS_ORIGEN"
         local stat_type
-        stat_type=$(api "files/stat?arg=$(urlencode "$dir_dest")" \
+        stat_type=$(api_json "files/stat?arg=$(urlencode "$dir_dest")" \
           | jq -r '.Type // "file"' 2>/dev/null)
         [ "$stat_type" != "directory" ] && dir_dest=$(dirname "$dir_dest")
         [[ "$dir_dest" != /* ]] && dir_dest="/$dir_dest"
@@ -65,9 +54,7 @@ menu_mfs() {
         [ "$dir_dest" = "/" ] \
           && dest_final="/$dest_name" \
           || dest_final="${dir_dest%/}/$dest_name"
-        local resp
-        resp=$(api "files/cp?arg=$(urlencode "$cid")&arg=$(urlencode "$dest_final")")
-        check_err "$resp" && echo "${GREEN}✅ Copied to MFS: $dest_final${RESET}"
+        rpc_mutate "files/cp?arg=$(urlencode "$cid")&arg=$(urlencode "$dest_final")" && echo "${GREEN}✅ Copied to MFS: $dest_final${RESET}"
         pause ;;
 
       4)
@@ -80,9 +67,7 @@ menu_mfs() {
         echo "${CYAN}  Select destination in MFS:${RESET}"
         seleccionar_mfs "$src_name"
         [ -z "$MFS_SELECCIONADO" ] && pause && continue
-        local resp
-        resp=$(api "files/mv?arg=$(urlencode "$src_path")&arg=$(urlencode "$MFS_SELECCIONADO")")
-        check_err "$resp" && echo "${GREEN}✅ Moved: $src_path → $MFS_SELECCIONADO${RESET}"
+        dual_rpc_move "$src_path" "$MFS_SELECCIONADO" && echo "${GREEN}✅ Moved: $src_path → $MFS_SELECCIONADO${RESET}"
         pause ;;
 
       5)
@@ -94,18 +79,15 @@ menu_mfs() {
           _last_mfs=$(dirname "$MFS_ORIGEN")
           [ -z "$_last_mfs" ] && _last_mfs="/"
           echo "${RED}⚠️  About to delete: $MFS_ORIGEN${RESET}"
-          ask "Confirm? (y/n): " confirm
-          if [[ "$confirm" =~ ^[Yy]$ ]]; then
+          if ui_confirm_inline "Delete the selected MFS entry?"; then
             local item_type
-            item_type=$(api "files/stat?arg=$(urlencode "$MFS_ORIGEN")" \
+            item_type=$(api_json "files/stat?arg=$(urlencode "$MFS_ORIGEN")" \
               | jq -r '.Type // "file"' 2>/dev/null)
-            local resp
-            if [ "$item_type" = "directory" ]; then
-              resp=$(api "files/rm?arg=$(urlencode "$MFS_ORIGEN")&recursive=true")
-            else
-              resp=$(api "files/rm?arg=$(urlencode "$MFS_ORIGEN")")
-            fi
-            check_err "$resp" && echo "${GREEN}✅ Deleted: $MFS_ORIGEN${RESET}"
+            case "$item_type" in
+              directory) dual_rpc_remove "$MFS_ORIGEN" 1 && echo "${GREEN}✅ Deleted: $MFS_ORIGEN${RESET}" ;;
+              file) dual_rpc_remove "$MFS_ORIGEN" 0 && echo "${GREEN}✅ Deleted: $MFS_ORIGEN${RESET}" ;;
+              *) printf '[ERROR] Could not verify the MFS entry.\n' >&2 ;;
+            esac
           else
             echo "${YELLOW}Cancelled.${RESET}"
           fi
@@ -118,8 +100,7 @@ menu_mfs() {
       6)
         seleccionar_mfs_origen
         [ -z "$MFS_ORIGEN" ] && pause && continue
-        apij "files/stat?arg=$(urlencode "$MFS_ORIGEN")"
-        pause ;;
+        ui_show_result 'MFS Path Information' apij "files/stat?arg=$(urlencode "$MFS_ORIGEN")" ;;
 
       7)
         seleccionar_mfs_origen
