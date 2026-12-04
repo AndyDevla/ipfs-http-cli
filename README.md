@@ -68,18 +68,6 @@ Download the repository and automatically run `main.sh`
 curl -sSL https://github.com/AndyDevla/ipfs-http-cli/archive/refs/heads/main.tar.gz | tar xz && cd ipfs-http-cli-main && chmod +x main.sh && ./main.sh
 ```
 
-### Online Execution (Alpha)
-
-Run an **standalone** version of **ipfs-manager-cli** directly from GitHub without manual cloning:
-
-```bash
-bash <(wget -qO- https://raw.githubusercontent.com/AndyDevla/ipfs-http-cli/refs/heads/main/main-standalone.sh)
-```
-#### or try
-```bash
-bash <(curl -sSL https://raw.githubusercontent.com/AndyDevla/ipfs-http-cli/refs/heads/main/main-standalone.sh)
-```
-
 ### Local Setup
 
 Clone the repository for persistent access and development:
@@ -213,7 +201,7 @@ bash tests/mfs-actions-test.sh
 
 Terminal integration tests use Python 3's standard library, a temporary modular
 copy, fake credentials and mock `curl`. They do not read your `config.conf`,
-contact your node, execute the standalone version or require Kubo.
+contact your node, or require Kubo.
 
 With Kubo installed, run `python3 tests/kubo-integration-test.py` to exercise
 the client against an offline daemon in a disposable repo. This test needs
@@ -239,7 +227,6 @@ The script is organized into functional modules to ensure a clean and scalable a
 │   ├── menu_node.sh
 │   ├── menu_pins.sh
 │   └── menu_repo.sh
-├── main-standalone.sh
 └── README.md
 ```
 
