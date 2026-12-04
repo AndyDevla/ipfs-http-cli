@@ -4,28 +4,22 @@
 
 **This utility is an interactive front-end for the Kubo HTTP RPC API.** Run `./main.sh` from the project root (ensure it is executable) and navigate the menus to invoke node, files, MFS, pins, network/swarm, repo, IPNS, or ad-hoc RPC commands.
 
-```bash
-╔══════════════════════════════════════════════╗
-║           🪐  IPFS Node Manager              ║
-╚══════════════════════════════════════════════╝
+```text
+                  IPFS HTTP CLI
+  default | Kubo <version> | https://rpc.example.org
 
-  API: https://my.domain.net
-  User: host-main
-
-  9) Local / MFS Explorer
-  1) Node info
+  9) Local -> MFS Explorer
+  1) Node information
   2) Files / CID tools
   3) MFS tools
   4) Pins
   5) Network / Swarm
-  6) Repository & GC
-  7) IPNS & Keys
+  6) Repository and GC
+  7) IPNS and keys
   8) Custom command
   P) Connection profiles
 
   0) Exit
-
-Option: 
 ```
 
 ## Configuration
@@ -39,7 +33,11 @@ Option:
 - You can automatically configure secure HTTP RPC on the host using the `Gateway` option here https://github.com/AndyDevla/ipfs-manager-cli
 - If you prefer to do it manually, you can check here https://docs.ipfs.tech/how-to/kubo-rpc-tls-auth/
 
-Press **P** from the main menu to add, switch, or check connection profiles.
+Press **P** from the main menu to switch profiles (**1**), add a profile
+(**2**), check the current connection (**3**), or set its sharing gateway
+(**4**). The credentials form accepts a URL or domain, username and password.
+Enter accepts a field and Esc cancels the form in interactive mode.
+Password input is hidden.
 Named profiles are stored under `${XDG_CONFIG_HOME:-$HOME/.config}/ipfs-http-cli/profiles`.
 Choose **Set sharing gateway** to give the active profile an optional HTTPS
 gateway, including the default profile. This is separate from the RPC URL.
@@ -105,6 +103,18 @@ Type both digits together for shortcuts 10 and 11. `MENU_MODE=numeric` forces
 the text menu; non-interactive/incompatible terminals fall back automatically.
 `NO_COLOR=1` disables colors while retaining reverse-video selection.
 
+The single-panel picker is used when an action needs one local or MFS path.
+Use the arrows to select an entry, Enter to open a directory or choose a file,
+Backspace to go to the parent, S to choose the current folder, P to enter an
+absolute path, and Esc to cancel. The picker supports line input with
+`MENU_MODE=numeric` or `MFS_BROWSER_MODE=numeric`.
+
+Open **Custom command** (**8**) and type an endpoint relative to `/api/v0/`,
+such as `id` or `files/stat?arg=/self`. Enter runs the command. Esc or `0`
+returns to the menu. Confirmations for operations such as removing a pin,
+deleting an IPNS key or running garbage collection default to **No**.
+Use Left/Right to choose and Enter to confirm, or Esc to cancel.
+
 Finite node, network, repository, pin and IPNS queries, CID links/DAG statistics
 and MFS path information use the result viewer. Q/Escape returns, arrows and
 Page Up/Down scroll, and Home/End jump to the beginning/end. Resizing rewraps
@@ -115,6 +125,12 @@ restrictive permissions and are removed on exit. Idle panels do not redraw.
 
 Open the explorer with Enter or `9` from the main menu. **Local** starts in
 your home directory and **MFS** opens at the root of the configured node.
+
+Use the explorer to add local files or folders to MFS and download MFS entries.
+Open the destination folder in the other panel, select an item in the source
+panel, and press **C**. To pin an upload, select it in MFS and choose
+**X → Add pin**. **Files / CID tools** still offers IPFS-only uploads and
+**6. Download content by CID**.
 
 | Keys | Action |
 | --- | --- |
@@ -172,6 +188,19 @@ CAR exports refuse existing destinations. A timed-out mutation may already
 have reached Kubo, so inspect the node before retrying it.
 Uploads and downloads use a 3,600 second deadline by default. Set
 `IPFS_HTTP_TRANSFER_TIMEOUT` to a positive number of seconds to adjust it.
+
+### Import and export CAR files
+
+A CAR archive preserves the content blocks and root CID for import into Kubo.
+In **Files / CID tools**, use **10. Export CAR** with a root CID, or choose
+**X → Export CAR** on an MFS entry. To restore the content, select the profile
+for the destination node and choose **11. Import CAR**. Enter the local path
+to the `.car` file and copy the root CID from the result.
+
+To make the imported content visible in the explorer, choose **MFS tools →
+3. Copy CID to MFS**, select the `/ipfs/` prefix, and paste the root CID.
+Choose **File** or **Directory**, open the destination folder, press **S**,
+and enter the name to use in MFS.
 
 ### UI tests (no real node required)
 
